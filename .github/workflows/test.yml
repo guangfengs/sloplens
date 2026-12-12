@@ -1,0 +1,19 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      # 只装 jsdom（DOM 冒烟要用）；其余三套测试 0 依赖
+      - run: npm install --no-audit --no-fund
+      # 里面包含硬约束：真人折叠必须为 0，任何一条样本的档位漂了都会红
+      - run: npm test

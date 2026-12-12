@@ -1,0 +1,22 @@
+{
+  "name": "sloplens",
+  "version": "0.11.0",
+  "private": true,
+  "description": "给 X 时间线打「空话指数」的浏览器扩展：纯本地规则引擎，零服务器、零账号、零遥测",
+  "license": "GPL-3.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/guangfengs/sloplens.git"
+  },
+  "scripts": {
+    "test": "node sloplens/test/run.mjs && node sloplens/test/llm.test.mjs && node sloplens/test/calibrate.test.mjs && node sloplens/test/dom.test.mjs",
+    "test:engine": "node sloplens/test/run.mjs",
+    "test:llm": "node sloplens/test/llm.test.mjs",
+    "test:calibrate": "node sloplens/test/calibrate.test.mjs",
+    "test:dom": "node sloplens/test/dom.test.mjs",
+    "icons": "python3 tools/make-icons.py"
+  },
+  "devDependencies": {
+    "jsdom": "^30.1.3"
+  }
+}
