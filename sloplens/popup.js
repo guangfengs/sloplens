@@ -140,22 +140,57 @@ function bind(settings, stats, samples) {
     });
   };
 
+  // 批量预判分两步：先只查「本屏有多少条要判」，用户看过条数再点一次才真的发请求。
+  // 一步到位是有代价的——一次点击发出去的是几十上百条推文原文。
+  let batchPending = 0;
+  const BATCH_ORIG = 'AI 预判本屏（用你的 key）';
+
   $('batch-judge').onclick = async () => {
     const btn = $('batch-judge');
-    const orig = btn.textContent;
-    btn.textContent = '预判中…（看页面底部进度）';
-    btn.disabled = true;
-    try {
-      const res = await chrome.runtime.sendMessage({ type: 'batchRelay' });
-      if (res && res.ok) {
-        btn.textContent = res.done ? `完成 ${res.done}/${res.total}` : '没有待预判的内容';
-      } else {
-        btn.textContent = '失败：' + (res && res.message ? res.message : '未知');
+
+    // 第二步：用户已经看过条数、确认过了
+    if (batchPending > 0) {
+      const n = batchPending;
+      batchPending = 0;
+      btn.textContent = `预判中…（${n} 条，看页面底部进度）`;
+      btn.disabled = true;
+      try {
+        const res = await chrome.runtime.sendMessage({ type: 'batchRelay' });
+        if (res && res.ok) {
+          btn.textContent = res.done ? `完成 ${res.done}/${res.total}` : '没有待预判的内容';
+        } else {
+          btn.textContent = '失败：' + (res && res.message ? res.message : '未知');
+        }
+      } catch (e) {
+        btn.textContent = '失败：' + String(e && e.message);
       }
+      setTimeout(() => { btn.textContent = BATCH_ORIG; btn.disabled = false; }, 2600);
+      return;
+    }
+
+    // 第一步：只统计，一条请求都不发
+    btn.disabled = true;
+    btn.textContent = '统计本屏…';
+    try {
+      const res = await chrome.runtime.sendMessage({ type: 'batchPreview' });
+      const n = (res && res.total) || 0;
+      if (!n) {
+        btn.textContent = '本屏没有待预判的内容';
+        setTimeout(() => { btn.textContent = BATCH_ORIG; btn.disabled = false; }, 2200);
+        return;
+      }
+      const used = (res && res.used) || 0;
+      const cap = (res && res.cap) || 0;
+      const left = Math.max(0, cap - used);
+      batchPending = n;
+      btn.textContent = n > left
+        ? `本屏 ${n} 条 · 今日只剩 ${left} 次，会中途停 · 再点一次开始`
+        : `本屏 ${n} 条 · 再点一次开始（今日已用 ${used}/${cap}）`;
+      btn.disabled = false;
     } catch (e) {
       btn.textContent = '失败：' + String(e && e.message);
+      setTimeout(() => { btn.textContent = BATCH_ORIG; btn.disabled = false; }, 2200);
     }
-    setTimeout(() => { btn.textContent = orig; btn.disabled = false; }, 2600);
   };
 
   $('diag-on').onchange = () => {

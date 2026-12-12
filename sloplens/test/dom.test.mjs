@@ -335,6 +335,29 @@ test('改灵敏度后统计跟着变：旧档位的计数必须减回去', async
   dom.window.close();
 });
 
+// ---------------- 批量预判的范围 ----------------
+
+test('批量预判只处理当前屏幕上的推文', async () => {
+  const judge = {
+    ok: true, verdict: 'ai', confidence: 70,
+    scores: { A: 2, B: 2, C: 1, D: 1 }, evidence: [], note: '',
+  };
+  const html = tweet('401', 'slop', AI_TEXT) + tweet('402', 'real', HUMAN_TEXT);
+  const { dom, win, sent } = boot({ mode: 'badge', sensitivity: 'mid' }, html, { judge });
+  await tick();
+
+  // 虚拟列表把第一条滚走了：DOM 里没了，但 rec 还在内存里
+  win.document.querySelectorAll('article')[0].remove();
+
+  const preview = await new Promise(res => win.__onMessage({ type: 'batchPreview' }, {}, res));
+  assert.equal(preview.total, 1, '离开屏幕的那条不该算进「本屏」');
+
+  await new Promise(res => win.__onMessage({ type: 'batchJudge' }, {}, res));
+  const calls = sent.filter(m => m && m.type === 'aiJudge').length;
+  assert.equal(calls, 1, '只应该发当前屏幕上那一条，不该把整个会话的推文都发出去');
+  dom.window.close();
+});
+
 let pass = 0, fail = 0;
 for (const [name, fn] of tests) {
   try { await fn(); console.log(`  ✓ ${name}`); pass++; }

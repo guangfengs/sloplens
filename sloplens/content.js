@@ -857,9 +857,34 @@
     }
   }
 
+  // 「本屏」= DOM 里此刻还挂着的推文。
+  //
+  // 不能拿 state.recs 全量当「本屏」：那是整个浏览会话里扫过的所有推文（上限 4000 条），
+  // 一次点击就可能把几百条原文发给你的接口，一路撞到每日上限才停。
+  // 弹窗上写的是「本屏」，那它就只能是本屏。
+  function screenIds() {
+    const ids = new Set();
+    for (const a of document.querySelectorAll('article[data-testid="tweet"]')) {
+      const id = tweetId(a);
+      if (id) ids.add(id);
+    }
+    return ids;
+  }
+
+  // 当前屏幕上「还没判过」的推文
+  function pendingBatch() {
+    const ids = screenIds();
+    return [...state.recs.values()].filter(r =>
+      ids.has(r.id) && r.tier !== 'skipped' && !r.verdict && !r.aiJ && (r.text || '').length >= 20);
+  }
+
+  // 只报条数，不发任何请求——弹窗要先让用户看清楚要发多少条
+  async function batchPreview() {
+    return { ok: true, total: pendingBatch().length };
+  }
+
   async function batchJudge() {
-    const list = [...state.recs.values()].filter(r =>
-      r.tier !== 'skipped' && !r.verdict && !r.aiJ && (r.text || '').length >= 20);
+    const list = pendingBatch();
 
     if (!list.length) {
       toast('没有待预判的内容');
@@ -901,6 +926,14 @@
       if (msg.type === 'checkSelection') {
         showFloat(window.getSelection() ? window.getSelection().toString() : '');
         return;
+      }
+
+      if (msg.type === 'batchPreview') {
+        batchPreview().then(
+          r => sendResponse(r || { ok: false }),
+          e2 => sendResponse({ ok: false, message: String(e2 && e2.message) })
+        );
+        return true;
       }
 
       if (msg.type === 'batchJudge') {

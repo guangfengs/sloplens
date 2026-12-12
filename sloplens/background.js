@@ -77,25 +77,24 @@ async function todayUsage() {
 }
 
 // ---------------- 消息处理 ----------------
+// popup 够不到 content script，只能由后台转发给当前标签页
+function relayToActiveTab(type) {
+  return new Promise(resolve => {
+    chrome.tabs.query({ active: true, currentWindow: true }).then(async ([tab]) => {
+      if (!tab || !tab.id) { resolve({ ok: false, message: '没有活动标签页' }); return; }
+      try {
+        const r = await chrome.tabs.sendMessage(tab.id, { type });
+        resolve(r || { ok: false });
+      } catch (e) {
+        resolve({ ok: false, message: '当前标签页不是 x.com，或脚本还没就绪' });
+      }
+    }, () => resolve({ ok: false, message: '查询标签页失败' }));
+  });
+}
+
 async function handleDeepCheck(text) {
-  const cfg = await getConfig();
-  if (!cfg.enabled) return { ok: false, error: 'config', message: '深检没启用' };
-  if (!cfg.key && !/localhost|127\.0\.0\.1/.test(cfg.baseUrl)) {
-    return { ok: false, error: 'config', message: '还没填 API Key' };
-  }
-
-  const pattern = originPattern(cfg.baseUrl);
-  if (!(await hasPermission(pattern))) {
-    return { ok: false, error: 'permission', message: `没有 ${pattern} 的访问权限` };
-  }
-
-  const used = await todayUsage();
-  const cap = Number(cfg.maxPerDay) || 200;
-  if (used >= cap) return { ok: false, error: 'budget', message: `今日 ${cap} 次已用完` };
-
-  const res = await LLM.classify(text, cfg, null, await examplesFor(cfg));
-  if (res.ok) await bumpUsage();
-  return res;
+  // 守卫（启用 / key / 权限 / 每日额度）只有 withGuard 一份，深检和预判共用
+  return withGuard(async cfg => LLM.classify(text, cfg, null, await examplesFor(cfg)));
 }
 
 async function withGuard(run) {
@@ -154,16 +153,15 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 
   if (msg.type === 'batchRelay') {
-    // popup 够不到 content script，只能由后台转发给当前标签页
-    chrome.tabs.query({ active: true, currentWindow: true }).then(async ([tab]) => {
-      if (!tab || !tab.id) { sendResponse({ ok: false, message: '没有活动标签页' }); return; }
-      try {
-        const r = await chrome.tabs.sendMessage(tab.id, { type: 'batchJudge' });
-        sendResponse(r || { ok: false });
-      } catch (e) {
-        sendResponse({ ok: false, message: '当前标签页不是 x.com，或脚本还没就绪' });
-      }
-    }, () => sendResponse({ ok: false, message: '查询标签页失败' }));
+    relayToActiveTab('batchJudge').then(sendResponse);
+    return true;
+  }
+
+  if (msg.type === 'batchPreview') {
+    // 只查条数 + 今天还剩多少次额度，一条推文都不发
+    Promise.all([relayToActiveTab('batchPreview'), todayUsage(), getConfig()]).then(([r, used, cfg]) => {
+      sendResponse({ ...r, used, cap: Number(cfg.maxPerDay) || 200 });
+    }, e => sendResponse({ ok: false, message: String(e && e.message) }));
     return true;
   }
 
