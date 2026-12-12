@@ -1,6 +1,7 @@
 // 引擎自测：只验证「形状」和回归，不验证准确率。
 // 样本是人为构造的（正样本由我生成），真实准确率必须用独立评测集。
 import './../engine.js';
+import './../presets.js';
 
 const E = globalThis.SlopLensEngine;
 
@@ -73,12 +74,8 @@ const CASES = [
     '季度总结会上大家都提到了同一个问题，但没人给出方案。我个人倾向于先小范围试，再谈推广。' },
 ];
 
-// 灵敏度阈值
-const PRESETS = {
-  low: { high: 78, mid: 58, foldSpec: 35 },
-  mid: { high: 70, mid: 45, foldSpec: 35 },
-  hi:  { high: 62, mid: 35, foldSpec: 35 },
-};
+// 灵敏度阈值：和 content.js 用的是同一份（sloplens/presets.js）
+const PRESETS = globalThis.SlopLensPresets.PRESETS;
 const preset = PRESETS.mid;
 
 // 与 content.js 里的规则保持一致：阈值判的是展示分数，折叠另加「具体低」闸

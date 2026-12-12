@@ -12,6 +12,7 @@ const { JSDOM } = require('jsdom');
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..');
 const engineSrc = readFileSync(join(root, 'engine.js'), 'utf8');
+const presetsSrc = readFileSync(join(root, 'presets.js'), 'utf8');
 const contentSrc = readFileSync(join(root, 'content.js'), 'utf8');
 
 const AI_TEXT = '在当今数字化时代，人工智能正在深刻重塑我们的生活方式。首先，它提升了效率；其次，它拓展了边界；最后，它带来了新的可能。值得注意的是，我们需要在创新与规范之间平衡。综上所述，AI 的未来值得期待。';
@@ -66,6 +67,7 @@ function boot(settings, bodyHtml, opts) {
   };
 
   win.eval(engineSrc);
+  win.eval(presetsSrc);
   win.eval(contentSrc);
   return { dom, win, written, sent };
 }

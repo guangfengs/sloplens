@@ -28,7 +28,10 @@
  *   3. **只信人工标签。** ai-confirmed 是模型自己判的、用户点了采纳，
  *      拿它标定阈值等于让模型给自己打分，会越标越偏。
  *
- *   4. **必须能喂一份「背景样本」。** 只用标注样本标阈值一定会偏——
+ *   4. **阈值只有一份。** 现在直接读 sloplens/presets.js，脚本里不再抄一份。
+ *      抄一份就多一处会漂的地方——脚本说「以 content.js 为准」，但没人能保证它不漂。
+ *
+ *   5. **必须能喂一份「背景样本」。** 只用标注样本标阈值一定会偏——
  *      因为人只会去标「值得标」的内容，标注集里全是边界案例，而真实时间线
  *      里绝大多数是正常内容。没有背景分布，学出来的 mid 会把半个 feed 标成存疑。
  *      `--background diag.json` 用「诊断数据」那批**未标注**的真实 feed 当分母，
@@ -37,6 +40,7 @@
 
 import { readFileSync } from 'node:fs';
 import '../sloplens/engine.js';
+import '../sloplens/presets.js';
 
 const E = globalThis.SlopLensEngine;
 
@@ -64,14 +68,10 @@ const MAX_BG_MARKED = Number(optVal('max-bg-marked', '0.10'));
 // 真人样本里最多允许多少条落进「存疑」（折叠永远是 0）
 const MAX_HU_UNC = Number(optVal('max-human-uncertain', '1'));
 
-// 当前在用的三档（和 content.js 的 PRESETS 保持一致，脚本里再抄一份是为了
-// 能拿它做「现状 vs 推荐」的对比；两边不一致时以 content.js 为准）
-const PRESETS = {
-  low: { high: 78, mid: 58, foldSpec: 35 },
-  mid: { high: 70, mid: 45, foldSpec: 35 },
-  hi: { high: 62, mid: 35, foldSpec: 35 },
-};
-const CURRENT_FOLD_SPEC = 35;
+// 当前在用的三档：直接读 sloplens/presets.js，不再抄一份。
+// 抄一份就多一处会漂的地方——脚本说「以 content.js 为准」，但没人能保证它不漂。
+const PRESETS = globalThis.SlopLensPresets.PRESETS;
+const CURRENT_FOLD_SPEC = PRESETS.mid.foldSpec;
 
 // ---------------- 读输入 ----------------
 let raw;
@@ -353,13 +353,13 @@ for (const r of [...rows].sort((a, b) => b.score - a.score)) {
 
 // 可直接粘贴的 PRESETS
 console.log('\n' + line);
-console.log('贴回 content.js 的 PRESETS（只改你标定的这一档，另外两档别动）');
+console.log('贴回 sloplens/presets.js 的 PRESETS（只改你标定的这一档，另外两档别动）');
 console.log(line);
 const merged = { ...PRESETS[LEVEL], high: rec.high, mid: rec.mid, foldSpec: rec.foldSpec };
 console.log(`  ${LEVEL}:${' '.repeat(Math.max(0, 4 - LEVEL.length))}{ high: ${merged.high}, mid: ${merged.mid}, foldSpec: ${merged.foldSpec} },`);
 console.log('');
 console.log('  ⚠ foldSpec 是目前写死在 tierOf 里的那个 35。要让它生效，');
-console.log('    content.js 的 PRESETS 必须带上 foldSpec 字段（t0-3 之后已支持）。');
+console.log('    sloplens/presets.js 的 PRESETS 必须带上 foldSpec 字段（t0-3 之后已支持）。');
 console.log('  ⚠ 标定完记得重跑 test/run.mjs——真人折叠必须仍然是 0。');
 
 if (WITH_AI_LABELS) {
