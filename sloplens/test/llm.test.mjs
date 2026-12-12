@@ -46,6 +46,9 @@ const server = http.createServer((req, res) => {
         // 第一次带 response_format 就 400，去掉之后成功
         if (body.response_format) return json(400, { error: 'unknown field response_format' });
         return completion(JSON.stringify(REPLY_OK));
+      case 'slow':
+        // 故意不回应：用来测超时降级
+        return;
       case 'garbage':
         return completion('抱歉，我无法判断这段文本。');
       case 'judge-ok':
@@ -329,6 +332,15 @@ test('AI 预判：样本同样进用户消息', async () => {
 
 test('few-shot 默认关闭：不勾就不多发任何内容出去', () => {
   assert.equal(LLM.DEFAULTS.fewShot, false);
+});
+
+test('接口不响应时按超时降级，不会永远挂着', async () => {
+  const cfg = { ...cfgFor('slow'), timeoutMs: 300 };
+  const t0 = Date.now();
+  const r = await LLM.classify('一些文本', cfg);
+  assert.equal(r.ok, false);
+  assert.equal(r.error, 'timeout', '超时要单独归类，不能混进 network');
+  assert.ok(Date.now() - t0 < 3000, '应该在超时时间内返回');
 });
 
 let pass = 0, fail = 0;

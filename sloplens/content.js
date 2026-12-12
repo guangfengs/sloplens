@@ -711,6 +711,7 @@
       case 'rate': return '触发限流，过一会儿再试';
       case 'budget': return '今天的调用额度用完了';
       case 'network': return '连不上接口（国内可能需要代理）';
+      case 'timeout': return '接口超时，没有响应';
       case 'parse': return '模型返回的格式不对';
       case 'server': return '服务端报错';
       default: return code || '未知错误';

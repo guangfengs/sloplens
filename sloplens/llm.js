@@ -220,6 +220,10 @@
 
   const fail = (error, extra) => ({ ok: false, error, ...(extra || {}) });
 
+  // 请求超时：接口挂住时不能无限等。
+  // 默认 25 秒；测试和特殊场景可以用 cfg.timeoutMs 覆盖（毫秒）。
+  const DEFAULT_TIMEOUT_MS = 25000;
+
   // DeepSeek 的思考模式默认是开的，effort 默认 high —— 分类任务根本不需要，
   // 白等好几秒。这里只在 deepseek.com 域名下加关闭参数，别家一个字都不多发。
   function isDeepSeek(baseUrl) {
@@ -252,16 +256,32 @@
       ? baseBody
       : { ...baseBody, thinking: { type: 'disabled' } };
 
+    // 每次调用都要自己的计时器：400 去掉 response_format 会重试一次，
+    // 计时器不能跨调用共用，否则第二次调用可能拿不到超时保护。
+    const timeoutMs = Number(cfg.timeoutMs) > 0 ? Number(cfg.timeoutMs) : DEFAULT_TIMEOUT_MS;
+
     const call = async (withJsonMode) => {
       const body = withJsonMode
         ? { ...baseWithExtras, response_format: { type: 'json_object' } }
         : baseWithExtras;
       const headers = { 'Content-Type': 'application/json' };
       if (cfg.key) headers.Authorization = `Bearer ${cfg.key}`;
+
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctrl
+        ? setTimeout(() => { try { ctrl.abort(); } catch (_) {} }, timeoutMs)
+        : null;
       try {
-        return await f(url, { method: 'POST', headers, body: JSON.stringify(body) });
+        return await f(url, {
+          method: 'POST', headers, body: JSON.stringify(body),
+          signal: ctrl ? ctrl.signal : undefined,
+        });
       } catch (e) {
-        return { __throw: (e && e.message) || 'network' };
+        // 超时要单独归类，不能混进 network —— 它们的处理方式不一样
+        const aborted = e && (e.name === 'AbortError' || e.code === 20);
+        return { __throw: aborted ? 'timeout' : ((e && e.message) || 'network') };
+      } finally {
+        if (timer) clearTimeout(timer);
       }
     };
 
@@ -269,7 +289,12 @@
     // 有些兼容实现不认 response_format，400 就去掉再试一次
     if (res && res.status === 400) res = await call(false);
 
-    if (!res || res.__throw) return fail('network', { message: res && res.__throw });
+    if (!res || res.__throw) {
+      if (res && res.__throw === 'timeout') {
+        return fail('timeout', { message: `接口 ${Math.round(timeoutMs / 1000)} 秒没有响应` });
+      }
+      return fail('network', { message: res && res.__throw });
+    }
     if (!res.ok) {
       const code = res.status === 401 || res.status === 403 ? 'auth'
         : res.status === 429 ? 'rate'

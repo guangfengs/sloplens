@@ -30,6 +30,7 @@ const ERROR_TEXT = {
   rate: '触发限流，过一会儿再试',
   budget: '今天的调用额度用完了',
   network: '连不上接口（国内直连可能需要代理）',
+  timeout: '接口超时，没有响应',
   parse: '模型返回格式不对，换个模型试试',
   server: '服务端报错',
   config: '深检没启用，或地址 / 模型 / key 没填全',
