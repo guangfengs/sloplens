@@ -12,8 +12,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          # jsdom 26 支持 Node >= 18；用 22 这条 LTS
+          node-version: '22'
       # 只装 jsdom（DOM 冒烟要用）；其余三套测试 0 依赖
-      - run: npm install --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
       # 里面包含硬约束：真人折叠必须为 0，任何一条样本的档位漂了都会红
       - run: npm test

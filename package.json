@@ -17,6 +17,9 @@
     "icons": "python3 tools/make-icons.py"
   },
   "devDependencies": {
-    "jsdom": "^30.1.3"
+    "jsdom": "^26.1.0"
+  },
+  "engines": {
+    "node": ">=18"
   }
 }
