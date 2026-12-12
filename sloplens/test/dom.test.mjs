@@ -45,17 +45,20 @@ function boot(settings, bodyHtml, opts) {
   });
 
   const written = [];
+  const sent = [];
   win.chrome = {
     storage: {
       local: {
         get(keys, cb) { cb({ settings, samples: [], stats: {} }); },
         set(obj) { written.push(obj); },
       },
-      onChanged: { addListener() {} },
+      // 存下监听器，测试里要能主动触发「设置变了」
+      onChanged: { addListener(fn) { win.__onChanged = fn; } },
     },
     runtime: {
-      onMessage: { addListener() {} },
+      onMessage: { addListener(fn) { win.__onMessage = fn; } },
       sendMessage(msg) {
+        sent.push(msg);
         if (opts && opts.judge && msg && msg.type === 'aiJudge') return Promise.resolve(opts.judge);
         return Promise.resolve(undefined);
       },
@@ -64,7 +67,7 @@ function boot(settings, bodyHtml, opts) {
 
   win.eval(engineSrc);
   win.eval(contentSrc);
-  return { dom, win, written };
+  return { dom, win, written, sent };
 }
 
 const tests = [];
@@ -302,6 +305,33 @@ test('锚点晚到：先挂起，时间戳出现后补画', async () => {
   const bar = win.document.querySelector('.sloplast-bar');
   assert.ok(bar, '锚点补上后应该重试成功');
   assert.equal(bar.dataset.tier, 'skipped');
+  dom.window.close();
+});
+
+// ---------------- 统计一致性 ----------------
+
+test('改灵敏度后统计跟着变：旧档位的计数必须减回去', async () => {
+  const { dom, win, written } = boot({ mode: 'badge', sensitivity: 'mid' }, tweet('301', 'slop', AI_BIZ_TEXT));
+  // 统计是 2 秒防抖写盘的，得等它落盘
+  await tick(2300);
+
+  const lastStats = () => written.filter(o => o.stats).pop().stats;
+  assert.equal(lastStats().uncertain, 1, '57 分在 mid 档应该是存疑');
+
+  // 调到「低」灵敏度：58 分以下不算存疑了，计数必须跟着减
+  win.__onChanged({
+    settings: {
+      newValue: {
+        mode: 'badge', sensitivity: 'low', badgePosition: 'header', diagnostics: false,
+        lowQuality: true, lowSpecLevel: 'mid', markIncomplete: true,
+      },
+    },
+  }, 'local');
+  await tick(2300);
+
+  const s = lastStats();
+  assert.equal(s.uncertain, 0, '改档后旧计数必须减回去，否则统计会越飘越远');
+  assert.equal(s.high, 0);
   dom.window.close();
 });
 

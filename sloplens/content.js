@@ -208,17 +208,29 @@
     return null;
   }
 
-  // 统计是「增量累加」的，把一条已经计过数的推文改判成别的档位时必须先减回去，
+  // 统计是「增量累加」的：一条推文改判成别的档位时，必须先把旧档位的计数减回去，
   // 否则 popup 上的数字会越飘越远。
+  //
+  // 分工：scanned 只数「判过分」的推文（不随改档变），
+  // 各档位计数才随改档加加减减。两者混在一起是最容易算错的地方。
   const TIER_KEY = {
     high: 'high', uncertain: 'uncertain', low: 'low',
     truncated: 'truncated', partial: 'partial', skipped: 'skipped',
   };
-  function uncountStat(tier) {
-    const s = state.stats;
-    s.scanned = Math.max(0, (s.scanned || 0) - 1);
+  function bumpTier(tier, delta) {
     const k = TIER_KEY[tier];
-    if (k) s[k] = Math.max(0, (s[k] || 0) - 1);
+    if (!k) return;
+    state.stats[k] = Math.max(0, (state.stats[k] || 0) + delta);
+  }
+  // 改档的唯一入口：旧档减一、新档加一。
+  // 以前有两条改档路径（点开「显示更多」重算、改设置后全量重算）直接写
+  // rec.tier = tierFor(rec)，绕过了这里，于是统计会越飘越远。
+  function setTier(rec, tier) {
+    const prev = rec.tier;
+    if (prev === tier) return;
+    if (prev && prev !== 'skipped') bumpTier(prev, -1);
+    rec.tier = tier;
+    if (tier && tier !== 'skipped') bumpTier(tier, +1);
   }
 
   // 虚拟列表滚过去就卸载，rec 全靠内存兜着；开一整天会一直涨。
@@ -248,7 +260,10 @@
     const self = selfHandle();
     if (self && handle === self) {
       const prev = state.recs.get(id);
-      if (prev && prev.tier !== 'skipped') uncountStat(prev.tier);
+      if (prev && prev.tier !== 'skipped') {
+        bumpTier(prev.tier, -1);
+        state.stats.scanned = Math.max(0, (state.stats.scanned || 0) - 1);
+      }
       const skip = {
         id, text: '', handle: self, score: 0, raw: 0, features: [],
         tier: 'skipped', skipReason: '本人',
@@ -273,7 +288,8 @@
           templated: r2.templated, specificity: r2.specificity, engine: r2.engine,
           truncated: false, partial: isPartial(t2),
         });
-        rec.tier = tierFor(rec);
+        setTier(rec, tierFor(rec));
+        persistStats();
         persistDiag();
       }
     }
@@ -316,7 +332,7 @@
         partial: isPartial(text),
         open: false, expanded: false, verdict: null,
       };
-      rec.tier = tierFor(rec);
+      setTier(rec, tierFor(rec));
       rememberRec(rec);
 
       state.recent.push({ id, g });
@@ -329,11 +345,6 @@
       }
 
       state.stats.scanned++;
-      if (rec.tier === 'high') state.stats.high++;
-      else if (rec.tier === 'uncertain') state.stats.uncertain++;
-      else if (rec.tier === 'low') state.stats.low = (state.stats.low || 0) + 1;
-      else if (rec.tier === 'truncated') state.stats.truncated = (state.stats.truncated || 0) + 1;
-      else if (rec.tier === 'partial') state.stats.partial = (state.stats.partial || 0) + 1;
       persistStats();
       persistDiag();
     }
@@ -1013,8 +1024,9 @@
       // 设置变了，重算全部可见推文的档位（走同一个入口，别重写一遍规则）
       for (const rec of state.recs.values()) {
         if (rec.tier === 'skipped') continue;
-        rec.tier = tierFor(rec);
+        setTier(rec, tierFor(rec));
       }
+      persistStats();
       for (const a of document.querySelectorAll('article[data-testid="tweet"]')) {
         a.dataset.sloplastKey = '';
       }
