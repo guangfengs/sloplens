@@ -94,6 +94,13 @@
 
 反过来说，这也意味着：只判断「是不是 AI」是不够的——AI 写的有用内容你不该折，真人写的空话你也不该折。
 
+> **一句实话：这道闸目前几乎不起作用。**
+> `tools/calibrate.mjs` 跑出来的 `foldSpec` 可辨识区间是 **[21, 60]**——区间内取任何值，
+> 决策完全一样。原因是「具体信息」这一维在真实内容上普遍偏低（29 条真实 feed 的中位数 31），
+> 绝大多数内容的第二道闸本来就开着。
+> **所以现在的折叠实际上只由 `high` 一个数决定。**
+> 这不是设计意图，是数据现状。等标注攒够、重新标定之后，这道闸才可能收紧。
+
 ### 两个阶段，别用同一套设置
 
 | | 目的 | 该怎么设 |
@@ -124,6 +131,15 @@
 | 没什么感觉 | **什么都不用点** | 不产生数据，也不产生噪声 |
 
 「说不清」那几条是**人类盲区**，也是模型唯一能提供增量的地方。别硬判——硬判会把数据污染掉。
+
+面板打开时按 `1` / `2` / `3` 就能标，`Esc` 关闭面板。攒样本是体力活，能少点一次是一次。
+
+**负样本（「这是真人」）得专门去攒。** 正常档只给被标记的推文加角标——
+没被标记的推文根本没有角标可点，你标不了它。所以「标出来的样本」天然是有偏的：
+全是「已经被标过的」。真人负样本一条都攒不到的话，`tools/calibrate.mjs` 会直接拒绝出阈值
+（它要两类都有）。
+
+打开设置里的**标注模式**，每条推文都会多一个很淡的可点角标，标完再关掉。
 
 刷两天，攒 15–30 条，然后在 popup 里点「导出反馈样本」，会得到一个 JSON。把它发我，就是下一版（T1）的训练与评测数据。
 
@@ -267,6 +283,7 @@ content script 的 `fetch` 继承页面源，直接调 `api.openai.com` 会被 C
 ```
 manifest.json     MV3 配置（含 optional_host_permissions）
 engine.js         规则引擎（纯函数，零依赖，可单独在 Node 里跑）
+presets.js        阈值与常量（唯一一份：浏览器和 Node 共用）
 llm.js            深检客户端（OpenAI 兼容，注入 fetch，可在 Node 里 mock）
 content.js        X 适配器 + 角标/折叠/面板 + 反馈落库 + 深检按钮
 styles.css        注入样式
@@ -279,17 +296,25 @@ test/calibrate.test.mjs 标定脚本回归（0 依赖）
 test/dom.test.mjs DOM 冒烟（需要 jsdom）
 ```
 
-`engine.js` 和 `llm.js` 都刻意不依赖 DOM 和 storage，所以能在 Node 里直接跑测试——接模型的时候这一点很省事。
+`engine.js`、`presets.js` 和 `llm.js` 都刻意不依赖 DOM 和 storage，所以能在 Node 里直接跑测试——接模型的时候这一点很省事。
+
+阈值只在 `presets.js` 里写一份。以前它抄在三个地方（content.js / run.mjs / calibrate.mjs），
+各改各的，迟早会漂——而且是那种「测试还在跑、但跑的不是线上那套阈值」的漂。
 
 ---
 
 ## 跑测试
 
 ```bash
-node test/run.mjs                         # 引擎回归，0 依赖
-node test/llm.test.mjs                    # LLM 客户端，0 依赖
-npm i -D jsdom && node test/dom.test.mjs  # DOM 冒烟
+npm install                # 只装 jsdom（DOM 冒烟要用），其余三套测试 0 依赖
+npm test                   # 四套全跑
+node sloplens/test/run.mjs            # 引擎回归，0 依赖
+node sloplens/test/llm.test.mjs       # LLM 客户端，0 依赖
+node sloplens/test/calibrate.test.mjs # 标定脚本回归，0 依赖
+node sloplens/test/dom.test.mjs       # DOM 冒烟，需要 jsdom
 ```
+
+GitHub Actions 每次 push 都跑这套测试。
 
 `test/run.mjs` 里有一条历史 bug 的注释（sigmoid 公式写错导致公文被判 100 分），别改回去。
 `test/llm.test.mjs` 会起一个假的 OpenAI 兼容服务，测请求形状、JSON 解析、以及 401/429/5xx/超时/格式错乱的降级路径——不花钱。
@@ -304,6 +329,7 @@ npm i -D jsdom && node test/dom.test.mjs  # DOM 冒烟
 
 ### 已完成
 
+- **v0.11**：标注模式（没被标记的推文也能标）+ 1/2/3 快捷键；「AI 预判本屏」只判本屏、调用前先报条数；改档时统计自动回退；深检默认关闭；请求超时；阈值单一来源（`presets.js`）；逐条档位回归；CI
 - **v0.6**：空话指数改为直接等于套路化分（显示与判定统一）；「无具体信息」权重下调；中英混排术语计入具体信息；诊断导出补全两个维度
 - **v0.5.1**：默认模型改为 DeepSeek V4.1 Flash（`deepseek-flash`），自动关闭思考模式提速
 - **v0.5**：AI 预判（四维规则 + 证据 + 采纳；标注来源留痕）

@@ -62,6 +62,12 @@ AI 写的但有料 → 只标记；真人写的空话 → 也不折。
 | **觉得怪，但说不出哪怪** | `说不清` | ⭐ 最值钱 |
 | 没什么感觉 | 什么都不用点 | 不产生数据，也不产生噪声 |
 
+面板打开时可以直接按 `1` / `2` / `3`，`Esc` 关闭面板。
+
+**没被标记的推文默认没有角标**，所以想标「这是真人」这类正常内容，
+要在设置里打开**标注模式**——它给每条推文加一个很淡的可点角标。
+不开的话，标注集里全是「已经被标过的」，真人负样本一条都攒不到。
+
 ## 深检（可选）
 
 默认关闭。在设置里填任意 **OpenAI 兼容**接口（默认 DeepSeek，也支持 OpenAI /
@@ -69,6 +75,8 @@ AI 写的但有料 → 只标记；真人写的空话 → 也不折。
 
 - 只在点击时调用，刷 500 条花费为 0
 - 有每日上限（默认 200 次）
+- 接口 25 秒没响应就当失败，不会一直转圈
+- 「批量预判」先把本屏条数摆出来，你点第二次才真的发请求
 - **可选**带上你标过的样本做 few-shot（默认关）。开了以后发出去的不只一条推文，
   所以必须你自己勾——见隐私说明
 - **不改变折叠决策**——模型也会错，折叠是有代价的动作
@@ -86,18 +94,18 @@ AI 写的但有料 → 只标记；真人写的空话 → 也不折。
 ## 开发
 
 ```bash
-node tools/calibrate.mjs samples.json     # 用你自己的标注反推阈值
-node test/run.mjs                         # 引擎回归，0 依赖
-node test/llm.test.mjs                    # LLM 客户端，0 依赖，起本地假服务
-npm i -D jsdom && node test/dom.test.mjs  # DOM 冒烟
+npm install                # 只装 jsdom（DOM 冒烟要用），其余三套测试 0 依赖
+npm test                   # 四套测试：引擎 / LLM / 标定 / DOM
+node tools/calibrate.mjs samples.json --background diag.json   # 用你自己的标注反推阈值
 python3 tools/make-icons.py               # 重画图标（需要 Pillow）
 ```
 
-`engine.js` 和 `llm.js` 刻意不碰 DOM 和 storage，所以能在 Node 里直接跑测试。
+`engine.js`、`presets.js` 和 `llm.js` 刻意不碰 DOM 和 storage，所以能在 Node 里直接跑测试。
+GitHub Actions 每次 push 都会跑一遍这套测试。
 
 ## 状态
 
-v0.10.0，只支持 x.com。规则层是纯文本处理，加别的站点只差一个 DOM 适配器——
+v0.11.0，只支持 x.com。规则层是纯文本处理，加别的站点只差一个 DOM 适配器——
 路线图见 [`sloplens/README.md`](sloplens/README.md)。
 
 ## 免责

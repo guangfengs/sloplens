@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SlopLens",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "在你自己的浏览器里给 X 时间线打分：空话高就折叠，存疑只加角标，低信息灰标，内容不完整（被截断/只发半截）留个记号，绝不替你下判决。可选接入你自己的 API key 做深检。",
   "icons": {
     "16": "icons/icon16.png",

@@ -64,6 +64,13 @@ Click a badge and you get three buttons. You never have to judge "does this look
 | **Feels off, can't say why** | `Can't tell` | ⭐ the most valuable |
 | No reaction | click nothing | no data, no noise |
 
+With the panel open you can press `1` / `2` / `3`, and `Esc` closes it.
+
+**Posts that were not flagged have no badge by default**, so labelling a normal post as
+"This is human" requires turning on **label mode** in settings — it adds a faint clickable
+badge to every post. Without it your sample set only ever contains posts that were
+already flagged, and you never collect a single negative sample.
+
 ## Deep check (optional)
 
 Disabled by default. Fill in any **OpenAI-compatible** endpoint in settings
@@ -87,18 +94,18 @@ Full details: [PRIVACY.md](PRIVACY.md).
 ## Development
 
 ```bash
-node tools/calibrate.mjs samples.json     # derive thresholds from your own labels
-node test/run.mjs                         # engine regression, zero deps
-node test/llm.test.mjs                    # LLM client, zero deps, starts a fake server
-npm i -D jsdom && node test/dom.test.mjs  # DOM smoke test
+npm install                # only jsdom (needed by the DOM smoke test); the rest is zero-dep
+npm test                   # all four suites: engine / LLM / calibration / DOM
+node tools/calibrate.mjs samples.json --background diag.json   # derive thresholds from your own labels
 python3 tools/make-icons.py               # regenerate icons (needs Pillow)
 ```
 
-`engine.js` and `llm.js` deliberately avoid DOM and storage, so they run in Node as-is.
+`engine.js`, `presets.js` and `llm.js` deliberately avoid DOM and storage, so they run in Node
+as-is. GitHub Actions runs this suite on every push.
 
 ## Status
 
-v0.10.0. Targets x.com only. The rule engine is pure text processing, so other sites
+v0.11.0. Targets x.com only. The rule engine is pure text processing, so other sites
 (Zhihu, etc.) are a DOM-adapter away — see the roadmap in
 [`sloplens/README.md`](sloplens/README.md).
 
