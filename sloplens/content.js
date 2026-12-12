@@ -40,6 +40,7 @@
       lowQuality: true,      // 具体信息过低 → 灰标「低信息」，永不折叠
       lowSpecLevel: 'mid',   // 低信息的阈值档：strict / mid / loose
       markIncomplete: true,  // 截断 / 半截 这类「内容不完整」的记号
+      labelMode: false,      // 标注模式：没被标记的推文也给一个可点的角标
     },
     recs: new Map(),        // tweetId -> rec
     handleIds: new Map(),   // handle -> Set<id>
@@ -359,6 +360,7 @@
     state.settings.diagnostics ? 'd' : '-',
     state.settings.lowQuality ? 'L' : '-',
     state.settings.markIncomplete ? 'I' : '-',
+    state.settings.labelMode ? 'M' : '-',
   ].join('|');
 
   function clearUI(article) {
@@ -383,8 +385,14 @@
     const marked = rec.tier === 'high' || rec.tier === 'uncertain' || rec.tier === 'low';
     const incompl = rec.tier === 'truncated' || rec.tier === 'partial';
     const diagRow = diag && (rec.tier === 'none' || rec.tier === 'skipped');
+    // 标注模式：没被标记的推文也给一个可点的角标。
+    // 没有它就攒不到「这是真人」的负样本——正常档根本没有角标可点，
+    // 而标定脚本要的是 AI 和真人两类都有。诊断模式也能凑合，但它是被当调试开关写的。
+    const labelRow = !!state.settings.labelMode && rec.tier === 'none';
 
-    if (state.settings.mode === 'off' || (!marked && !incompl && !diagRow)) { clearUI(article); return true; }
+    if (state.settings.mode === 'off' || (!marked && !incompl && !diagRow && !labelRow)) {
+      clearUI(article); return true;
+    }
 
     const key = uiKey(rec);
     if (article.querySelector('.sloplast-bar') && article.dataset.sloplastKey === key) return true;
@@ -428,7 +436,8 @@
     const bar = document.createElement('div');
     bar.className = 'sloplast-bar'
       + (barAnchor === textEl ? '' : ' sloplast-bar--inline')
-      + (marked ? '' : ' sloplast-bar--diag');
+      + (marked ? '' : ' sloplast-bar--diag')
+      + (labelRow ? ' sloplast-bar--label' : '');
     bar.dataset.tier = rec.tier;
     if (rec.aiJ && rec.aiJ.ok) bar.dataset.ai = rec.aiJ.verdict;
     bar.setAttribute('role', 'button');
@@ -437,6 +446,7 @@
       : isLow ? `具体信息 ${shown}（0–100，越低越空；这不是 AI 判定）· 空话指数 ${rec.score}。点开看依据`
       : marked ? (folded ? `空话指数 ${rec.score}（越高越空）· 套路化 ${rec.templated ?? '-'} / 具体信息 ${rec.specificity ?? '-'}。点开查看依据`
         : `空话指数 ${rec.score} · 套路化 ${rec.templated ?? '-'} / 具体信息 ${rec.specificity ?? '-'}。点开看依据；判错了请点一下`)
+      : labelRow ? `空话指数 ${rec.score}，低于当前灵敏度阈值。点开可以标注这条（标注模式）`
       : `空话指数 ${rec.score}，低于当前灵敏度阈值，所以不标记`;
 
     const dot = document.createElement('span');
@@ -449,7 +459,7 @@
       : rec.tier === 'high' ? (compact ? '空话' : '空话较多')
       : rec.tier === 'uncertain' ? '存疑'
       : isLow ? '低信息'
-      : '未标记';
+      : (labelRow ? '标注' : '未标记');
 
     const scoreEl = document.createElement('span');
     scoreEl.className = 'sloplast-score';
@@ -469,6 +479,7 @@
         ev.stopPropagation();
         rec.open = !rec.open;
         if (rec.open) rec.expanded = true;
+        state.openId = rec.open ? rec.id : null;
         article.dataset.sloplastKey = '';
         ensureUI(article, rec);
       };
@@ -545,10 +556,7 @@
       if (rec.verdict === v) b.setAttribute('aria-pressed', 'true');
       b.addEventListener('click', ev => {
         ev.stopPropagation();
-        rec.verdict = rec.verdict === v ? null : v;
-        if (rec.verdict) saveSample(rec);
-        article.dataset.sloplastKey = '';
-        ensureUI(article, rec);
+        applyVerdict(rec, article, v);
       });
       actions.appendChild(b);
     });
@@ -609,6 +617,12 @@
     actions.appendChild(aiBtn);
 
     panel.appendChild(actions);
+
+    const hint = document.createElement('div');
+    hint.className = 'sloplast-head';
+    hint.style.marginTop = '6px';
+    hint.textContent = '快捷键：1 = 这是 AI · 2 = 这是真人 · 3 = 说不清 · Esc = 关闭';
+    panel.appendChild(hint);
 
     // ---- AI 预判结果 ----
     if (rec.aiJ) panel.appendChild(buildAiBlock(article, rec));
@@ -719,6 +733,34 @@
   }
 
   // ---------------- 存样本 ----------------
+  // 标注的统一入口（面板按钮和快捷键都走它）。
+  //
+  // labelSource 必须跟着改：以前先「采纳 AI 判断」（labelSource='ai-confirmed'）、
+  // 再手动点「这是真人」，存下来的还是 ai-confirmed —— 亲手标的标签被当成模型标的，
+  // 标定脚本和 few-shot 都会把它排除掉，人工标签就白标了。
+  function applyVerdict(rec, article, v) {
+    rec.verdict = rec.verdict === v ? null : v;
+    if (rec.verdict) {
+      rec.labelSource = 'human';
+      saveSample(rec);
+    } else {
+      // 取消标注 = 这条不算样本了。以前只是把 rec.verdict 清掉，
+      // 存过的样本还躺在 storage 里，导出时会带着一条你没标过的记录。
+      dropSample(rec.id);
+    }
+    if (article) {
+      article.dataset.sloplastKey = '';
+      ensureUI(article, rec);
+    } else {
+      rerenderById(rec.id);
+    }
+  }
+
+  function dropSample(id) {
+    state.samples = state.samples.filter(s => s.id !== id);
+    try { chrome.storage.local.set({ samples: state.samples }); } catch (_) {}
+  }
+
   function saveSample(rec) {
     const sample = {
       id: rec.id,
@@ -946,6 +988,38 @@
       }
     });
   } catch (_) {}
+
+  // ---------------- 快捷键 ----------------
+  // 面板打开时：1 = 这是 AI，2 = 这是真人，3 = 说不清，Esc = 关闭。
+  // 攒样本是体力活：点开角标 → 点按钮，两次点击；这里压到「点开 → 按一个键」。
+  const VERDICT_KEYS = { '1': 'ai', '2': 'human', '3': 'unsure' };
+
+  // X 的搜索框、发帖框都是 input / textarea / contenteditable，
+  // 在里面打字时不能被快捷键抢走。
+  function isTypingTarget(el) {
+    if (!el || !el.closest) return false;
+    return !!el.closest('input, textarea, select, [contenteditable]');
+  }
+
+  document.addEventListener('keydown', ev => {
+    if (!state.openId || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+    if (isTypingTarget(ev.target)) return;
+    const rec = state.recs.get(state.openId);
+    if (!rec) return;
+
+    const v = VERDICT_KEYS[ev.key];
+    if (v) {
+      ev.preventDefault();
+      applyVerdict(rec, null, v);
+      return;
+    }
+    if (ev.key === 'Escape') {
+      ev.preventDefault();
+      rec.open = false;
+      state.openId = null;
+      rerenderById(rec.id);
+    }
+  });
 
   // ---------------- 启动 ----------------
   //

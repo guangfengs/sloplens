@@ -358,6 +358,115 @@ test('批量预判只处理当前屏幕上的推文', async () => {
   dom.window.close();
 });
 
+// ---------------- 标注模式 ----------------
+
+test('标注模式：没被标记的推文也能标「这是真人」', () => {
+  const { dom, win, written } = boot(
+    { mode: 'badge', sensitivity: 'mid', labelMode: true },
+    tweet('501', 'real', HUMAN_TEXT)
+  );
+  const bar = win.document.querySelector('.sloplast-bar');
+  assert.ok(bar, '标注模式下没被标记的推文也该有角标');
+
+  bar.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+  const btn = [...win.document.querySelectorAll('.sloplast-actions button')]
+    .find(b => b.textContent === '这是真人');
+  assert.ok(btn, '面板里应该有「这是真人」');
+  btn.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+
+  const saved = written.find(o => Array.isArray(o.samples));
+  assert.ok(saved, '应该落库');
+  assert.equal(saved.samples[0].verdict, 'human');
+  assert.equal(saved.samples[0].labelSource, 'human');
+  dom.window.close();
+});
+
+test('默认状态下没被标记的推文没有角标（负样本要靠标注模式才攒得到）', () => {
+  const { dom, win } = boot({ mode: 'badge', sensitivity: 'mid' }, tweet('502', 'real', HUMAN_TEXT));
+  assert.equal(win.document.querySelector('.sloplast-bar'), null);
+  dom.window.close();
+});
+
+// ---------------- 快捷键 ----------------
+
+test('面板打开时按 1 / 2 / 3 可以标注', async () => {
+  const { dom, win, written } = boot({ mode: 'badge', sensitivity: 'mid' }, tweet('503', 'slop', AI_TEXT));
+  win.document.querySelector('.sloplast-bar')
+    .dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+
+  win.document.dispatchEvent(new win.KeyboardEvent('keydown', { key: '2', bubbles: true }));
+  await new Promise(r => setTimeout(r, 0));
+
+  const saved = written.find(o => Array.isArray(o.samples));
+  assert.ok(saved, '按 2 应该落库');
+  assert.equal(saved.samples[0].verdict, 'human');
+  assert.equal(saved.samples[0].labelSource, 'human');
+  dom.window.close();
+});
+
+test('在输入框里打字不会被快捷键抢走', () => {
+  const { dom, win, written } = boot({ mode: 'badge', sensitivity: 'mid' }, tweet('504', 'slop', AI_TEXT));
+  win.document.querySelector('.sloplast-bar')
+    .dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+
+  const input = win.document.createElement('input');
+  win.document.body.appendChild(input);
+  input.dispatchEvent(new win.KeyboardEvent('keydown', { key: '2', bubbles: true }));
+
+  assert.equal(written.filter(o => Array.isArray(o.samples)).length, 0, '输入框里不该触发标注');
+  dom.window.close();
+});
+
+test('取消标注后样本会被删掉', () => {
+  const { dom, win, written } = boot({ mode: 'badge', sensitivity: 'mid' }, tweet('505', 'slop', AI_TEXT));
+  win.document.querySelector('.sloplast-bar')
+    .dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+
+  const btn = () => [...win.document.querySelectorAll('.sloplast-actions button')]
+    .find(b => b.textContent === '这是 AI');
+  btn().dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+  assert.equal(written.filter(o => Array.isArray(o.samples)).pop().samples.length, 1);
+
+  btn().dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+  assert.equal(written.filter(o => Array.isArray(o.samples)).pop().samples.length, 0, '取消标注后样本不该还留着');
+  dom.window.close();
+});
+
+test('先采纳 AI 判断、再手动改判，标签来源必须变成 human', async () => {
+  const judge = {
+    ok: true, verdict: 'ai', confidence: 78,
+    scores: { A: 3, B: 3, C: 0, D: 1 },
+    evidence: [{ quote: '首先，它提升了效率', dim: 'A', why: '成套并列' }],
+    note: '通篇没有具体细节',
+  };
+  const { dom, win, written } = boot(
+    { mode: 'badge', sensitivity: 'mid' }, tweet('506', 'slop', AI_TEXT), { judge }
+  );
+
+  win.document.querySelector('.sloplast-bar')
+    .dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+  const aiBtn = [...win.document.querySelectorAll('.sloplast-actions button')]
+    .find(b => b.textContent === 'AI 预判');
+  aiBtn.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+  await new Promise(r => setTimeout(r, 0));
+  await new Promise(r => setTimeout(r, 0));
+
+  const accept = [...win.document.querySelectorAll('button')]
+    .find(b => b.textContent === '采纳这个判断');
+  accept.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+  let last = written.filter(o => Array.isArray(o.samples)).pop();
+  assert.equal(last.samples[0].labelSource, 'ai-confirmed', '采纳 AI 判断时来源是 ai-confirmed');
+
+  // 人再手动改判成「这是真人」：来源必须变成 human，否则人工标签会被标定脚本排除
+  const humanBtn = [...win.document.querySelectorAll('.sloplast-actions button')]
+    .find(b => b.textContent === '这是真人');
+  humanBtn.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+  last = written.filter(o => Array.isArray(o.samples)).pop();
+  assert.equal(last.samples[0].verdict, 'human');
+  assert.equal(last.samples[0].labelSource, 'human', '亲手标的必须是 human');
+  dom.window.close();
+});
+
 let pass = 0, fail = 0;
 for (const [name, fn] of tests) {
   try { await fn(); console.log(`  ✓ ${name}`); pass++; }

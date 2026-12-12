@@ -1,6 +1,6 @@
 const DEFAULTS = {
   mode: 'badge', sensitivity: 'mid', badgePosition: 'header', diagnostics: false,
-  lowQuality: true, lowSpecLevel: 'mid', markIncomplete: true,
+  lowQuality: true, lowSpecLevel: 'mid', markIncomplete: true, labelMode: false,
 };
 // 默认值只认 llm.js 那一份，避免两处脱节（之前就是这里漏了，字段是空的）
 const LLM_DEFAULTS = (globalThis.SlopLensLLM && globalThis.SlopLensLLM.DEFAULTS)
@@ -58,6 +58,7 @@ function paint(settings, stats, samples) {
   $('diag-on').checked = !!settings.diagnostics;
   $('lowq-on').checked = !!settings.lowQuality;
   $('incompl-on').checked = !!settings.markIncomplete;
+  $('label-on').checked = !!settings.labelMode;
   $('ver').textContent = 'v' + chrome.runtime.getManifest().version;
 }
 
@@ -214,6 +215,11 @@ function bind(settings, stats, samples) {
 
   $('incompl-on').onchange = () => {
     settings = { ...settings, markIncomplete: $('incompl-on').checked };
+    chrome.storage.local.set({ settings });
+  };
+
+  $('label-on').onchange = () => {
+    settings = { ...settings, labelMode: $('label-on').checked };
     chrome.storage.local.set({ settings });
   };
 }

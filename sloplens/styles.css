@@ -68,6 +68,13 @@
 .sloplast-bar--diag .sloplast-dot { background: rgba(128, 128, 128, 0.7); }
 .sloplast-bar--diag[data-tier="skipped"] { border-style: dotted; }
 
+/* 标注模式：给没被标记的推文一个可点的角标，用来攒「这是真人」的负样本 */
+.sloplast-bar--label {
+  cursor: pointer;
+  opacity: 0.45;
+}
+.sloplast-bar--label:hover { opacity: 0.8; }
+
 /* 放在时间戳旁边时：更小、更紧、不参与换行 */
 .sloplast-bar--inline {
   margin: 0 0 0 4px;

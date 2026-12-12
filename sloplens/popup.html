@@ -135,14 +135,19 @@
       <label for="incompl-on" style="margin:0;opacity:.85">标记内容不完整（X 截断 / 作者只发半截）</label>
     </div>
     <div class="inline">
+      <input type="checkbox" id="label-on" />
+      <label for="label-on" style="margin:0;opacity:.85">标注模式：没被标记的推文也给一个可点的角标</label>
+    </div>
+    <div class="inline">
       <input type="checkbox" id="diag-on" />
       <label for="diag-on" style="margin:0;opacity:.85">诊断模式：显示没标记的「具体信息」值</label>
     </div>
   </div>
 
   <p class="hint">
-    在推文角标上点开，选「这是 AI / 这是真人 / 说不清」。
-    「说不清」那几条最有价值，别硬判。
+    在推文角标上点开，选「这是 AI / 这是真人 / 说不清」，或按 1 / 2 / 3。
+    「说不清」那几条最有价值，别硬判。<br>
+    正常档只给被标记的推文加角标，想标「这是真人」这类没被标记的，开<b>标注模式</b>。
   </p>
 
   <details class="llm" id="llm-panel">
