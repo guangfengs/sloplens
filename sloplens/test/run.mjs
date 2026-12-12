@@ -124,15 +124,72 @@ const fn = ai.filter(r => r.tier === 'none');
 console.log(`完全漏判（AI 未标记）：${fn.length ? fn.map(r => r.id).join(', ') : '无'}`);
 console.log('\n注：样本均为人为构造，n 太小，只能看形状，不能当准确率。');
 
+// ---- 每条样本的期望档位 ----
+//
+// 以前这里只断言两条全局硬约束（真人折叠 = 0、AI 有料的不折）。
+// 那两条挡不住「单条退化」：某个特征权重被改坏、某个正则失效，
+// 可能一条都不折叠，但所有样本的档位都悄悄变了——测试还是绿的。
+//
+// 现在每条样本的档位都钉在这里：改了引擎又没同步这里，测试就红。
+// 这不是「准确率断言」（样本是人造的，n 太小，不能当准确率看），
+// 是「形状断言」：记住这批样本各自该长什么样。
+const EXPECT = {
+  // AI 样本：4 条会折叠、4 条只标记、4 条不标
+  'ai-zh-obvious': 'fold',
+  'ai-en-obvious': 'fold',
+  'ai-zh-subtle': 'fold',
+  'ai-zh-guide': 'fold',
+  'ai-zh-biz': 'uncertain',
+  'ai-zh-rewritten': 'none',
+  'ai-en-explain': 'uncertain',
+  'ai-zh-short': 'none',
+  'ai-rich': 'uncertain',
+  // 真人样本：一条都不折；hu-notice 是公文，天生接近 AI 的结构，只到「存疑」
+  'hu-narrative': 'none',
+  'hu-life': 'none',
+  'hu-en-casual': 'none',
+  'hu-academic': 'none',
+  'hu-notice': 'uncertain',
+  'hu-tech': 'none',
+  'hu-news': 'none',
+  'hu-opinion': 'none',
+  'hu-joke': 'none',
+  'hu-manual': 'none',
+  'hu-quote': 'none',
+  'hu-data': 'none',
+  'hu-empty': 'none',
+  // t0-3 新特征的样本
+  'ai-zh-connector': 'none',
+  'ai-zh-listdot': 'uncertain',
+  'ai-zh-closing': 'none',
+  'hu-mood-bar': 'none',
+  'hu-shout': 'none',
+  'hu-formal': 'none',
+};
+
 // ---- 硬约束：这些一旦不成立就是回归，直接让脚本失败 ----
 // 之前这里只打印不断言，改坏了也看不出来。
 const failures = [];
 if (fp.length) failures.push(`真人被折叠：${fp.map(r => r.id).join(', ')}（必须是 0）`);
 if (richMissed.tier === 'fold') failures.push('AI 但有具体信息的那条被折叠了（应该只标记）');
 
+// 逐条档位不能漂
+const unpinned = CASES.filter(c => !EXPECT[c.id]);
+if (unpinned.length) {
+  failures.push(`这些样本没钉期望档位（新增样本要补进 EXPECT）：${unpinned.map(c => c.id).join(', ')}`);
+}
+const stale = Object.keys(EXPECT).filter(id => !CASES.some(c => c.id === id));
+if (stale.length) {
+  failures.push(`EXPECT 里有不存在的样本（改名了要同步）：${stale.join(', ')}`);
+}
+const drift = rows.filter(r => EXPECT[r.id] && r.tier !== EXPECT[r.id]);
+if (drift.length) {
+  failures.push(`档位漂了：${drift.map(r => `${r.id} 期望 ${EXPECT[r.id]} 实际 ${r.tier}`).join('；')}`);
+}
+
 if (failures.length) {
   console.log('\n✗ 违反约束：');
   for (const f of failures) console.log('  - ' + f);
   process.exit(1);
 }
-console.log('\n✓ 约束成立：真人折叠 = 0；AI 但有料的只标记不折叠');
+console.log('\n✓ 约束成立：真人折叠 = 0；AI 但有料的只标记不折叠；逐条档位与 EXPECT 一致');
