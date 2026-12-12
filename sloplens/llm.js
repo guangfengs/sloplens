@@ -19,7 +19,9 @@
   'use strict';
 
   const DEFAULTS = {
-    enabled: true,
+    // 深检默认关闭。README / PRIVACY 都写着「默认不联网」，代码也必须是关的——
+    // 之前这里是 true，插件第一次打开时「启用深检」就是勾上的，和承诺对不上。
+    enabled: false,
     // DeepSeek V4.1 Flash。注意：API 里的模型名是 deepseek-flash，
     // 不是 deepseek-v4.1-flash（官方文档明确要求用新名）。
     baseUrl: 'https://api.deepseek.com',

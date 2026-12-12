@@ -226,10 +226,11 @@ test('isDeepSeek 域名判断', () => {
   assert.equal(LLM.isDeepSeek('not a url'), false);
 });
 
-test('默认配置开箱可用：DeepSeek Flash + 已启用', () => {
+test('默认配置：DeepSeek Flash + 深检默认关闭', () => {
   assert.equal(LLM.DEFAULTS.baseUrl, 'https://api.deepseek.com');
   assert.equal(LLM.DEFAULTS.model, 'deepseek-flash');
-  assert.equal(LLM.DEFAULTS.enabled, true);
+  // 默认必须关闭：README 和 PRIVACY 都写着「默认不联网」，代码也得是关的
+  assert.equal(LLM.DEFAULTS.enabled, false);
 });
 
 // ---------------- few-shot：把标注样本回灌进 prompt ----------------
