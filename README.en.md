@@ -77,16 +77,26 @@ Two more:
 - **Truncated and half-finished posts don't get judged at all**, they just get a tick. A
   score computed from half a post isn't trustworthy.
 
-## Install (developer mode)
+## Install
 
-It isn't on any store — **don't look for one** — there's exactly one way to install it:
+It isn't on any store — **don't look for one**. Two ways to install it:
 
-1. Open `chrome://extensions` (or `edge://extensions`)
-2. Turn on **Developer mode** (top right)
-3. **Load unpacked** → pick the **`sloplens/`** folder in the repo
-4. Open x.com and scroll. Badges will show up on their own.
+**A. Grab the ready-made package (recommended)**
 
-> Pick the `sloplens/` subfolder, not the repo root.
+1. Download `sloplens-v0.11.0-install.zip` from [Releases](../../releases)
+2. Unzip it — it contains a `sloplens/` folder
+3. Open `chrome://extensions` (or `edge://extensions`) and turn on **Developer mode**
+4. **Load unpacked** → pick the unpacked **`sloplens/`** folder
+5. Open x.com and scroll. Badges will show up on their own.
+
+**B. Use the repo directly**
+
+1. Clone or download this repo
+2. Open `chrome://extensions` (or `edge://extensions`) and turn on **Developer mode**
+3. **Load unpacked** → pick the **`sloplens/`** subfolder
+4. Open x.com and scroll
+
+> Either way you pick the **`sloplens/` folder**, not the repo root.
 
 **Just updated? Hit "Reload" on the extension card**, otherwise you'll see no badges at
 all (the content script now depends on a new `sloplens/presets.js`, and a half-loaded
